@@ -9,17 +9,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Users, UserPlus, DollarSign, Settings, LogOut, Eye, Edit, Trash2 } from "lucide-react"
+import { Users, UserPlus, DollarSign, Settings, LogOut, Eye, Edit, Trash2, Search } from "lucide-react"
 import Link from "next/link"
 
 interface Member {
@@ -43,6 +36,7 @@ interface Coach {
   hireDate: string
   salary: number
   nextPaymentDate: string
+  currency: string
 }
 
 export default function AdminDashboard() {
@@ -82,11 +76,17 @@ export default function AdminDashboard() {
       hireDate: "2024-01-01",
       salary: 3000,
       nextPaymentDate: "2024-12-31",
+      currency: "USD",
     },
   ])
 
-  const [showAddMember, setShowAddMember] = useState(false)
-  const [showAddCoach, setShowAddCoach] = useState(false)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null)
+  const [selectedCoach, setSelectedCoach] = useState<Coach | null>(null)
+  const [isViewMemberModalOpen, setIsViewMemberModalOpen] = useState(false)
+  const [isViewCoachModalOpen, setIsViewCoachModalOpen] = useState(false)
+  const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false)
+  const [isAddCoachModalOpen, setIsAddCoachModalOpen] = useState(false)
 
   // Check for expired memberships
   useEffect(() => {
@@ -129,7 +129,7 @@ export default function AdminDashboard() {
     }
 
     setMembers([...members, newMember])
-    setShowAddMember(false)
+    setIsAddMemberModalOpen(false)
   }
 
   const handleAddCoach = (e: React.FormEvent) => {
@@ -144,10 +144,11 @@ export default function AdminDashboard() {
       hireDate: formData.get("hireDate") as string,
       salary: Number.parseFloat(formData.get("salary") as string),
       nextPaymentDate: formData.get("nextPaymentDate") as string,
+      currency: (formData.get("currency") as string) || "USD",
     }
 
     setCoaches([...coaches, newCoach])
-    setShowAddCoach(false)
+    setIsAddCoachModalOpen(false)
   }
 
   const deleteMember = (id: string) => {
@@ -161,6 +162,71 @@ export default function AdminDashboard() {
   const activeMembers = members.filter((member) => member.isActive).length
   const totalRevenue = members.reduce((sum, member) => sum + member.membershipMonths * 50, 0)
 
+  const filteredMembers = members.filter(
+    (member) =>
+      member.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      member.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      member.phone.includes(searchQuery),
+  )
+
+  const filteredCoaches = coaches.filter(
+    (coach) =>
+      coach.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      coach.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      coach.phone.includes(searchQuery),
+  )
+
+  const handleViewMember = (member: Member) => {
+    setSelectedMember(member)
+    setIsViewMemberModalOpen(true)
+  }
+
+  const handleEditMember = (member: Member) => {
+    setSelectedMember(member)
+    setIsViewMemberModalOpen(true)
+  }
+
+  const handleViewCoach = (coach: Coach) => {
+    setSelectedCoach(coach)
+    setIsViewCoachModalOpen(true)
+  }
+
+  const handleSaveMember = (updatedMember: Member) => {
+    setMembers(members.map((m) => (m.id === updatedMember.id ? updatedMember : m)))
+    setIsViewMemberModalOpen(false)
+  }
+
+  const handleSaveCoach = (updatedCoach: Coach) => {
+    setCoaches(coaches.map((c) => (c.id === updatedCoach.id ? updatedCoach : c)))
+    setIsViewCoachModalOpen(false)
+  }
+
+  const handleRenewMembership = (member: Member, months: number) => {
+    const startDate = new Date()
+    const endDate = new Date(startDate)
+    endDate.setMonth(endDate.getMonth() + months)
+
+    const updatedMember = {
+      ...member,
+      startDate: startDate.toISOString().split("T")[0],
+      endDate: endDate.toISOString().split("T")[0],
+      membershipMonths: months,
+      isActive: true,
+    }
+
+    setMembers(members.map((m) => (m.id === member.id ? updatedMember : m)))
+  }
+
+  const handleResetMemberPassword = (member: Member) => {
+    // In a real app, this would generate a new password and save it
+    alert(`Password for ${member.fullName} has been reset to: member123`)
+  }
+
+  const handleResetCoachPassword = (coach: Coach) => {
+    // In a real app, this would generate a new password and save it
+    alert(`Password for ${coach.fullName} has been reset to: coach123`)
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -171,10 +237,12 @@ export default function AdminDashboard() {
             <p className="text-gray-600">Manage your gym operations</p>
           </div>
           <div className="flex items-center gap-4">
-            <Button variant="outline" size="sm">
-              <Settings className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
+            <Link href="/admin/settings">
+              <Button variant="outline" size="sm">
+                <Settings className="h-4 w-4 mr-2" />
+                Settings
+              </Button>
+            </Link>
             <Link href="/login">
               <Button variant="outline" size="sm">
                 <LogOut className="h-4 w-4 mr-2" />
@@ -244,68 +312,22 @@ export default function AdminDashboard() {
           <TabsContent value="members" className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-semibold">Member Management</h2>
-              <Dialog open={showAddMember} onOpenChange={setShowAddMember}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <UserPlus className="h-4 w-4 mr-2" />
-                    Add Member
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Add New Member</DialogTitle>
-                    <DialogDescription>Enter member details and membership information</DialogDescription>
-                  </DialogHeader>
-                  <form onSubmit={handleAddMember} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="fullName">Full Name</Label>
-                        <Input id="fullName" name="fullName" required />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="age">Age</Label>
-                        <Input id="age" name="age" type="number" required />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="email">Email</Label>
-                      <Input id="email" name="email" type="email" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="phone">Phone</Label>
-                      <Input id="phone" name="phone" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="address">Address</Label>
-                      <Input id="address" name="address" required />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="membershipMonths">Membership Duration</Label>
-                        <Select name="membershipMonths" required>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select duration" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="1">1 Month</SelectItem>
-                            <SelectItem value="2">2 Months</SelectItem>
-                            <SelectItem value="3">3 Months</SelectItem>
-                            <SelectItem value="6">6 Months</SelectItem>
-                            <SelectItem value="12">1 Year</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="startDate">Start Date</Label>
-                        <Input id="startDate" name="startDate" type="date" required />
-                      </div>
-                    </div>
-                    <Button type="submit" className="w-full">
-                      Add Member
-                    </Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    placeholder="Search members..."
+                    className="w-[250px] pl-8"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+                <Button onClick={() => setIsAddMemberModalOpen(true)}>
+                  <UserPlus className="h-4 w-4 mr-2" />
+                  Add Member
+                </Button>
+              </div>
             </div>
 
             <Card>
@@ -321,7 +343,7 @@ export default function AdminDashboard() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {members.map((member) => (
+                    {filteredMembers.map((member) => (
                       <TableRow key={member.id}>
                         <TableCell>
                           <div>
@@ -350,10 +372,10 @@ export default function AdminDashboard() {
                         </TableCell>
                         <TableCell>
                           <div className="flex gap-2">
-                            <Button size="sm" variant="outline">
+                            <Button size="sm" variant="outline" onClick={() => handleViewMember(member)}>
                               <Eye className="h-4 w-4" />
                             </Button>
-                            <Button size="sm" variant="outline">
+                            <Button size="sm" variant="outline" onClick={() => handleEditMember(member)}>
                               <Edit className="h-4 w-4" />
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => deleteMember(member.id)}>
@@ -372,51 +394,10 @@ export default function AdminDashboard() {
           <TabsContent value="coaches" className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-semibold">Coach Management</h2>
-              <Dialog open={showAddCoach} onOpenChange={setShowAddCoach}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <UserPlus className="h-4 w-4 mr-2" />
-                    Add Coach
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Add New Coach</DialogTitle>
-                    <DialogDescription>Enter coach details and employment information</DialogDescription>
-                  </DialogHeader>
-                  <form onSubmit={handleAddCoach} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="coachFullName">Full Name</Label>
-                      <Input id="coachFullName" name="fullName" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="coachEmail">Email</Label>
-                      <Input id="coachEmail" name="email" type="email" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="coachPhone">Phone</Label>
-                      <Input id="coachPhone" name="phone" required />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="hireDate">Hire Date</Label>
-                        <Input id="hireDate" name="hireDate" type="date" required />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="salary">Monthly Salary</Label>
-                        <Input id="salary" name="salary" type="number" required />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="nextPaymentDate">Next Payment Date</Label>
-                      <Input id="nextPaymentDate" name="nextPaymentDate" type="date" required />
-                    </div>
-                    <Button type="submit" className="w-full">
-                      Add Coach
-                    </Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
+              <Button onClick={() => setIsAddCoachModalOpen(true)}>
+                <UserPlus className="h-4 w-4 mr-2" />
+                Add Coach
+              </Button>
             </div>
 
             <Card>
@@ -432,7 +413,7 @@ export default function AdminDashboard() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {coaches.map((coach) => (
+                    {filteredCoaches.map((coach) => (
                       <TableRow key={coach.id}>
                         <TableCell>
                           <div className="font-medium">{coach.fullName}</div>
@@ -450,11 +431,13 @@ export default function AdminDashboard() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <div className="font-medium">${coach.salary}</div>
+                          <div className="font-medium">
+                            {coach.currency === "MAD" ? "MAD" : "$"} {coach.salary}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <div className="flex gap-2">
-                            <Button size="sm" variant="outline">
+                            <Button size="sm" variant="outline" onClick={() => handleViewCoach(coach)}>
                               <Edit className="h-4 w-4" />
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => deleteCoach(coach.id)}>
@@ -509,7 +492,9 @@ export default function AdminDashboard() {
                           <div className="text-sm text-gray-500">Next payment: {coach.nextPaymentDate}</div>
                         </div>
                         <div className="text-right">
-                          <div className="font-medium">${coach.salary}</div>
+                          <div className="font-medium">
+                            {coach.currency === "MAD" ? "MAD" : "$"} {coach.salary}
+                          </div>
                           <Badge variant="outline">Monthly</Badge>
                         </div>
                       </div>
@@ -521,6 +506,335 @@ export default function AdminDashboard() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Add Member Modal */}
+      <Dialog open={isAddMemberModalOpen} onOpenChange={setIsAddMemberModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Member</DialogTitle>
+            <DialogDescription>Enter member details and membership information</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddMember} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="fullName">Full Name</Label>
+                <Input id="fullName" name="fullName" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="age">Age</Label>
+                <Input id="age" name="age" type="number" required />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" name="email" type="email" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="phone">Phone</Label>
+              <Input id="phone" name="phone" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="address">Address</Label>
+              <Input id="address" name="address" required />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="membershipMonths">Membership Duration</Label>
+                <Select name="membershipMonths" required>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select duration" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 Month</SelectItem>
+                    <SelectItem value="2">2 Months</SelectItem>
+                    <SelectItem value="3">3 Months</SelectItem>
+                    <SelectItem value="6">6 Months</SelectItem>
+                    <SelectItem value="12">1 Year</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="startDate">Start Date</Label>
+                <Input id="startDate" name="startDate" type="date" required />
+              </div>
+            </div>
+            <Button type="submit" className="w-full">
+              Add Member
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Coach Modal */}
+      <Dialog open={isAddCoachModalOpen} onOpenChange={setIsAddCoachModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Coach</DialogTitle>
+            <DialogDescription>Enter coach details and employment information</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddCoach} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="coachFullName">Full Name</Label>
+              <Input id="coachFullName" name="fullName" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="coachEmail">Email</Label>
+              <Input id="coachEmail" name="email" type="email" required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="coachPhone">Phone</Label>
+              <Input id="coachPhone" name="phone" required />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="hireDate">Hire Date</Label>
+                <Input id="hireDate" name="hireDate" type="date" required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="salary">Monthly Salary</Label>
+                <Input id="salary" name="salary" type="number" required />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="currency">Currency</Label>
+              <Select name="currency" defaultValue="USD">
+                <SelectTrigger>
+                  <SelectValue placeholder="Select currency" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="USD">USD ($)</SelectItem>
+                  <SelectItem value="MAD">MAD (Moroccan Dirham)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="nextPaymentDate">Next Payment Date</Label>
+              <Input id="nextPaymentDate" name="nextPaymentDate" type="date" required />
+            </div>
+            <Button type="submit" className="w-full">
+              Add Coach
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Member View/Edit Modal */}
+      {selectedMember && (
+        <Dialog open={isViewMemberModalOpen} onOpenChange={setIsViewMemberModalOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Member Details</DialogTitle>
+              <DialogDescription>View and edit member information</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="editFullName">Full Name</Label>
+                  <Input
+                    id="editFullName"
+                    value={selectedMember.fullName}
+                    onChange={(e) => setSelectedMember({ ...selectedMember, fullName: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="editAge">Age</Label>
+                  <Input
+                    id="editAge"
+                    type="number"
+                    value={selectedMember.age}
+                    onChange={(e) => setSelectedMember({ ...selectedMember, age: Number.parseInt(e.target.value) })}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editEmail">Email</Label>
+                <Input
+                  id="editEmail"
+                  type="email"
+                  value={selectedMember.email}
+                  onChange={(e) => setSelectedMember({ ...selectedMember, email: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editPhone">Phone</Label>
+                <Input
+                  id="editPhone"
+                  value={selectedMember.phone}
+                  onChange={(e) => setSelectedMember({ ...selectedMember, phone: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editAddress">Address</Label>
+                <Input
+                  id="editAddress"
+                  value={selectedMember.address}
+                  onChange={(e) => setSelectedMember({ ...selectedMember, address: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="editStartDate">Start Date</Label>
+                  <Input
+                    id="editStartDate"
+                    type="date"
+                    value={selectedMember.startDate}
+                    onChange={(e) => setSelectedMember({ ...selectedMember, startDate: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="editEndDate">End Date</Label>
+                  <Input
+                    id="editEndDate"
+                    type="date"
+                    value={selectedMember.endDate}
+                    onChange={(e) => setSelectedMember({ ...selectedMember, endDate: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Membership Status</Label>
+                <div className="flex items-center gap-2">
+                  <Badge variant={selectedMember.isActive ? "default" : "destructive"}>
+                    {selectedMember.isActive ? "Active" : "Expired"}
+                  </Badge>
+                  {!selectedMember.isActive && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        handleRenewMembership(selectedMember, selectedMember.membershipMonths)
+                        setIsViewMemberModalOpen(false)
+                      }}
+                    >
+                      Renew Membership
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Account Management</Label>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    handleResetMemberPassword(selectedMember)
+                  }}
+                >
+                  Reset Password
+                </Button>
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button variant="outline" onClick={() => setIsViewMemberModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={() => handleSaveMember(selectedMember)}>Save Changes</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Coach View/Edit Modal */}
+      {selectedCoach && (
+        <Dialog open={isViewCoachModalOpen} onOpenChange={setIsViewCoachModalOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Coach Details</DialogTitle>
+              <DialogDescription>View and edit coach information</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="editCoachFullName">Full Name</Label>
+                <Input
+                  id="editCoachFullName"
+                  value={selectedCoach.fullName}
+                  onChange={(e) => setSelectedCoach({ ...selectedCoach, fullName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editCoachEmail">Email</Label>
+                <Input
+                  id="editCoachEmail"
+                  type="email"
+                  value={selectedCoach.email}
+                  onChange={(e) => setSelectedCoach({ ...selectedCoach, email: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editCoachPhone">Phone</Label>
+                <Input
+                  id="editCoachPhone"
+                  value={selectedCoach.phone}
+                  onChange={(e) => setSelectedCoach({ ...selectedCoach, phone: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="editHireDate">Hire Date</Label>
+                  <Input
+                    id="editHireDate"
+                    type="date"
+                    value={selectedCoach.hireDate}
+                    onChange={(e) => setSelectedCoach({ ...selectedCoach, hireDate: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="editNextPaymentDate">Next Payment</Label>
+                  <Input
+                    id="editNextPaymentDate"
+                    type="date"
+                    value={selectedCoach.nextPaymentDate}
+                    onChange={(e) => setSelectedCoach({ ...selectedCoach, nextPaymentDate: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="editSalary">Monthly Salary</Label>
+                  <Input
+                    id="editSalary"
+                    type="number"
+                    value={selectedCoach.salary}
+                    onChange={(e) => setSelectedCoach({ ...selectedCoach, salary: Number.parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="editCurrency">Currency</Label>
+                  <Select
+                    value={selectedCoach.currency}
+                    onValueChange={(value) => setSelectedCoach({ ...selectedCoach, currency: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select currency" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="USD">USD ($)</SelectItem>
+                      <SelectItem value="MAD">MAD (Moroccan Dirham)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Account Management</Label>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    handleResetCoachPassword(selectedCoach)
+                  }}
+                >
+                  Reset Password
+                </Button>
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button variant="outline" onClick={() => setIsViewCoachModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={() => handleSaveCoach(selectedCoach)}>Save Changes</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
